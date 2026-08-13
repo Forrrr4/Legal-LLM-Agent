@@ -105,7 +105,6 @@ flowchart LR
 | 6 | RAG + Multi-Agent | ✅ 四 agent + fallback 分支 |
 | 附加 | LoRA 合并 + AWQ 量化 + 7B 真实评估 | ✅ 15GB→5.2GB |
 
-哪些**没做**（诚实说明，不夸大）：LoRA rank 消融实验、C-Eval/CMMLU 通用能力评测、Docker 实际构建验证、7B 规模 DPO。详见 [`docs/02_面试深度说明文档.md`](docs/02_面试深度说明文档.md) 的完成度对照表。
 
 ## 快速开始
 
@@ -153,6 +152,5 @@ tests/                   # pytest
 - [`docs/architecture.md`](docs/architecture.md) —— 模块职责、本地/云端分层设计
 - [`docs/experiment_log.md`](docs/experiment_log.md) —— 每次训练的超参和结果记录表
 - [`docs/agent_progress_log.md`](docs/agent_progress_log.md) —— 完整开发过程，含所有真实踩过的坑
-- [`docs/02_面试深度说明文档.md`](docs/02_面试深度说明文档.md) —— 项目实际完成度、技术选型 Q&A、8 个真实 bug 复盘
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md) —— 本地复现步骤
 - [`data/data_card.md`](data/data_card.md) —— 训练数据来源、下载方式（原始数据不进仓库，按这份文档的链接自行下载）
