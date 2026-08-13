@@ -1,0 +1,67 @@
+# 本地小模型 DPO 配置(默认配置,6GB 显存可运行)
+#
+# 用途:在本地 RTX 3060 (6GB) 上用 Qwen2.5-0.5B-Instruct + Phase 1 已经训好的
+# local_sft LoRA 权重,验证 src/training/train_dpo.py 的 DPO 训练流程是否正确
+# (reward margin 上升、chosen 相对 rejected 的准确率提升),不追求最终效果。
+
+cloud_config: false  # 硬性标记:false = 允许被本地默认命令直接触发
+
+model:
+  name_or_path: D:/models/Qwen2.5-0.5B-Instruct
+  # 从 Phase 1 训好的 SFT LoRA 继续训练(SFT -> DPO 链式训练),而不是在未经 SFT
+  # 的基座上重新起一个 LoRA;设为 null 则退化成"从基座直接起新 LoRA"。
+  adapter_path: outputs/local_sft_qwen0.5b
+  trust_remote_code: false
+  torch_dtype: bfloat16
+
+quantization:
+  enabled: false
+  load_in_4bit: false
+  bnb_4bit_quant_type: nf4
+  bnb_4bit_compute_dtype: bfloat16
+  bnb_4bit_use_double_quant: true
+
+lora:
+  # adapter_path 设置时这份配置不会被用来构造新 adapter(见 train_dpo.py),
+  # 但字段仍需合法,保留和 local_sft.yaml 一致的取值方便对照。
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  bias: none
+  task_type: CAUSAL_LM
+
+data:
+  train_path: data/processed/dpo_train_local.jsonl
+  max_seq_length: 512   # DPO 同时要装下 prompt+chosen 和 prompt+rejected,比 SFT 更吃显存,适当调低
+
+training:
+  output_dir: outputs/local_dpo_qwen0.5b
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 4
+  gradient_checkpointing: true
+  num_train_epochs: 5    # build_dpo_dataset.py 默认只采样 ~150 条里的有效偏好对,数据量小,多跑几轮 epoch
+  max_steps: -1
+  learning_rate: 5.0e-5  # DPO 常用学习率比 SFT 小一个数量级,避免把 SFT 阶段学到的能力破坏掉
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.1
+  weight_decay: 0.0
+  beta: 0.1              # DPO 温度系数,越大越保守(离参考模型越近)
+  loss_type: sigmoid      # 标准 DPO loss(Rafailov et al. 2023)
+  logging_steps: 2
+  save_steps: 50
+  save_total_limit: 1
+  bf16: true
+  fp16: false
+  seed: 42
+  optim: adamw_torch
+
+deepspeed_config: null
+
+logging:
+  swanlab:
+    enabled: true
+    project: legal-llm-agent
+    experiment_name: local_dpo_qwen0.5b
+    mode: local
+  csv_log_path: outputs/local_dpo_qwen0.5b/train_log.csv

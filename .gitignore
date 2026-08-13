@@ -1,0 +1,46 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+*.jieba.cache
+
+# raw data must never be committed
+data/raw/*
+!data/raw/.gitkeep
+
+# large processed artifacts (kept small samples only)
+data/processed/*.jsonl
+!data/processed/.gitkeep
+
+# model weights / checkpoints
+*.safetensors
+*.bin
+*.gguf
+checkpoints/
+outputs/
+wandb/
+swanlog/
+
+# experiment scratch
+scratch/
+notebooks/.ipynb_checkpoints/
+
+# transient transfer artifacts / anything that might hold cloud credentials
+*.tar.gz
+ssh*.txt
+*密码*
+*password*
+
+.DS_Store
+Thumbs.db
+
+# personal interview-prep / resume material, not meant for the public repo
+docs/02_面试深度说明文档.md
+docs/resume_entry.md
+docs/快速启动.txt
+
+# superseded draft (root README.md is the real one); kept on disk, not pushed
+docs/README.md

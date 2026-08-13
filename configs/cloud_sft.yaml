@@ -1,0 +1,78 @@
+# 云端 7B QLoRA SFT 配置(3x RTX 3090, 共 72GB 显存)
+#
+# 红线提醒:本文件只是"配置准备",不能通过本地默认命令直接触发完整训练。
+# train_sft.py 会在检测到 cloud_config: true 时拒绝直接运行,除非同时加上
+# --dry-run --allow-cloud-config(这种情况下也只做"代码路径 + 配置结构校验",
+# 不会下载/加载 Qwen2.5-7B 真实权重,不代表真实云端资源占用)。
+#
+# 真正的云端执行必须由人工在云主机上手动运行(见 README "云端训练" 一节):
+#   python src/training/train_sft.py --config configs/cloud_sft.yaml
+#
+# 修改本文件里模型规模、卡数等会显著影响云端计费的参数前,请先确认——
+# 这类修改属于 CLAUDE.md 第七节红线第 3 条,需要人工确认。
+
+cloud_config: true  # 硬性标记:阻止被本地默认命令直接触发
+
+model:
+  # 2026-08-13: 指向云主机上已下载好的本地路径(/data/models/...),避免训练时
+  # 再触发一次 huggingface_hub 远程解析(Phase 1 在本地踩过 hf-mirror 元数据校验
+  # bug)。如果换了云主机/换了下载路径,需要同步改这里。
+  name_or_path: /data/models/Qwen2.5-7B-Instruct
+  trust_remote_code: false
+  torch_dtype: bfloat16
+
+quantization:
+  enabled: true                  # QLoRA:4bit NF4,7B 模型在单卡 24GB 上也能装下
+  load_in_4bit: true
+  bnb_4bit_quant_type: nf4
+  bnb_4bit_compute_dtype: bfloat16
+  bnb_4bit_use_double_quant: true
+
+lora:
+  r: 32                          # 7B 模型上适当调大 rank,比本地 0.5B 的 r=8 更有表达力
+  lora_alpha: 64
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  bias: none
+  task_type: CAUSAL_LM
+
+data:
+  # Phase 2 阶段只做配置准备,真正云端训练前需要先按 data/data_card.md 的规划
+  # 把 DISC-Law-SFT + CAIL2018-Small 扩大采样到 1万~2万条,产出到下面这个路径。
+  # (train_sft.py 在 --dry-run --allow-cloud-config 模式下如果发现该文件不存在,
+  # 只会打印警告并跳过数据校验,不会报错中断,方便提前校验配置文件本身。)
+  train_path: data/processed/sft_train.jsonl
+  max_seq_length: 2048           # 云端可以放宽到比本地 1024 更长的上下文
+  eval_path: null
+  eval_ratio: 0.03                # 云端训练切一小部分数据做训练过程中的 loss 监控
+
+training:
+  output_dir: outputs/cloud_sft_qwen7b
+  per_device_train_batch_size: 4  # 24GB/卡,4bit 7B 模型可以跑到比本地大得多的 batch
+  gradient_accumulation_steps: 4  # 有效 batch = 4(batch) x 3(卡) x 4(累积) = 48
+  gradient_checkpointing: true
+  num_train_epochs: 3
+  max_steps: -1                   # 按 epoch 数控制,不用 max_steps 硬切
+  learning_rate: 1.0e-4           # QLoRA 7B 常用学习率量级,比本地 0.5B 的 2e-4 略低
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.03
+  weight_decay: 0.0
+  logging_steps: 10
+  save_steps: 200
+  save_total_limit: 3
+  bf16: true
+  fp16: false
+  seed: 42
+  optim: adamw_torch
+  packing: false
+  completion_only_loss: true
+
+deepspeed_config: configs/deepspeed_zero2.json
+
+logging:
+  swanlab:
+    enabled: true
+    project: legal-llm-agent
+    experiment_name: cloud_sft_qwen7b
+    mode: cloud                   # 云端有网络,直接联网上报,而不是本地 fallback
+  csv_log_path: outputs/cloud_sft_qwen7b/train_log.csv

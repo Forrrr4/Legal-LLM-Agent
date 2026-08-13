@@ -1,0 +1,47 @@
+# 推理服务镜像:跑 src/serving/api.py(FastAPI)。
+#
+# 默认 BACKEND=local:容器内直接用 transformers 加载 MODEL_PATH 指向的模型,
+# 自包含、不需要额外起一个 vLLM 容器,适合演示/小模型场景。
+#
+# 生产/7B 场景想用 vLLM 后端(BACKEND=vllm):另起一个基于 vllm/vllm-openai 官方
+# 镜像的容器跑 `python src/serving/vllm_server.py --model ...`,这个镜像里的
+# api.py 通过 VLLM_BASE_URL 指向那个容器即可,不需要在这一个镜像里同时装 vllm
+# (vllm 本身的镜像体积和依赖版本管理更适合独立成一层)。
+#
+# 构建:
+#   docker build -f docker/Dockerfile.serve -t legal-llm-agent-serve .
+# 运行(本地小模型演示,模型目录挂载进容器):
+#   docker run -p 8080:8080 \
+#     -e BACKEND=local -e MODEL_PATH=/models/Qwen2.5-0.5B-Instruct \
+#     -v /path/to/local/model:/models/Qwen2.5-0.5B-Instruct \
+#     legal-llm-agent-serve
+#
+# 注:本 Dockerfile 在当前开发环境(Windows,未安装 Docker)未做过 `docker build`
+# 实测,内容按标准 FastAPI + uvicorn 部署惯例编写,首次在有 Docker 的环境构建时
+# 请留意验证。
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# 只装 serving 路径实际需要的依赖子集,不装 requirements.txt 全量(deepspeed/
+# bitsandbytes 等训练专用依赖体积大且和 serving 无关,参考
+# docs/agent_progress_log.md 里云端训练环境同样的取舍)。
+COPY requirements.txt .
+RUN pip install --no-cache-dir \
+    torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir \
+    transformers peft accelerate \
+    fastapi "uvicorn[standard]" pydantic requests
+
+COPY src/serving/ src/serving/
+COPY src/__init__.py src/__init__.py
+
+ENV BACKEND=local
+ENV MODEL_PATH=/models/Qwen2.5-0.5B-Instruct
+ENV ADAPTER_PATH=""
+ENV VLLM_BASE_URL=http://vllm:8000/v1
+
+EXPOSE 8080
+
+CMD ["uvicorn", "src.serving.api:app", "--host", "0.0.0.0", "--port", "8080"]

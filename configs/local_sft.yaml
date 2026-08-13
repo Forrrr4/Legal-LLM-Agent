@@ -1,0 +1,67 @@
+# 本地小模型 LoRA SFT 配置(默认配置,6GB 显存可运行)
+#
+# 用途:在本地 RTX 3060 (6GB) 上用 Qwen2.5-0.5B/1.5B-Instruct 验证
+# src/training/train_sft.py 的训练流程是否正确(loss 下降、显存不溢出),
+# 不追求最终效果。正式效果验证放在云端 configs/cloud_sft.yaml。
+
+cloud_config: false  # 硬性标记:false = 允许被本地默认命令直接触发
+
+model:
+  # 建议指向本地已下载好的模型目录(见 README "本地模型下载" 一节),
+  # 也可以直接写 HF repo id(如 Qwen/Qwen2.5-0.5B-Instruct)让 transformers 自动下载,
+  # 前提是 huggingface_hub 能正常访问 HF_ENDPOINT 指向的源/镜像。
+  name_or_path: D:/models/Qwen2.5-0.5B-Instruct
+  trust_remote_code: false
+  torch_dtype: bfloat16          # RTX 30 系(Ampere)原生支持 bf16
+
+quantization:
+  enabled: false                 # 0.5B/1.5B 模型 fp16/bf16 常规 LoRA 即可塞进 6GB,无需 4bit
+  load_in_4bit: false
+  bnb_4bit_quant_type: nf4
+  bnb_4bit_compute_dtype: bfloat16
+  bnb_4bit_use_double_quant: true
+
+lora:
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  bias: none
+  task_type: CAUSAL_LM
+
+data:
+  train_path: data/processed/sft_train_local.jsonl
+  max_seq_length: 1024
+  eval_path: null
+  eval_ratio: 0.0                # 本地验证阶段不单独切验证集,专注跑通 loss 下降
+
+training:
+  output_dir: outputs/local_sft_qwen0.5b
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  gradient_checkpointing: true
+  num_train_epochs: 1
+  max_steps: 300                 # 验收要求 >=100 steps;120 步时 loss 噪声太大看不出趋势,拉长到 300 步
+  learning_rate: 2.0e-4
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.03
+  weight_decay: 0.0
+  logging_steps: 5
+  save_steps: 120
+  save_total_limit: 1
+  bf16: true
+  fp16: false
+  seed: 42
+  optim: adamw_torch
+  packing: false
+  completion_only_loss: true     # 只在 assistant 回复部分计算 loss,不学习 prompt 本身
+
+deepspeed_config: null           # 本地不用 DeepSpeed,单卡直接跑
+
+logging:
+  swanlab:
+    enabled: true
+    project: legal-llm-agent
+    experiment_name: local_sft_qwen0.5b
+    mode: local                  # 无网络/未登录时退化为本地模式,不联网上报
+  csv_log_path: outputs/local_sft_qwen0.5b/train_log.csv

@@ -1,0 +1,43 @@
+# === Core ===
+numpy
+pandas
+pyyaml
+tqdm
+requests
+
+# === Training ===
+torch>=2.1
+transformers>=4.40
+peft>=0.10
+trl>=0.8
+bitsandbytes>=0.43
+accelerate>=0.29
+deepspeed
+datasets
+
+# === Data processing ===
+datasketch          # MinHash near-dedup
+jieba                # Chinese tokenization for length / MinHash shingling
+huggingface_hub
+modelscope
+
+# === Experiment tracking ===
+swanlab               # falls back to local CSV/JSON if unavailable at runtime
+
+# === Evaluation ===
+rouge-chinese
+
+# === Serving ===
+vllm
+fastapi
+uvicorn[standard]
+pydantic
+
+# === RAG ===
+chromadb
+sentence-transformers
+FlagEmbedding
+
+# === Agents ===
+langgraph
+langchain-core

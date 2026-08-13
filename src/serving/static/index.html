@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>法律问答 Multi-Agent 演示</title>
+<style>
+  :root {
+    --paper: #F5F1E7;
+    --paper-raised: #FBF9F3;
+    --ink: #26221C;
+    --ink-soft: #5B5548;
+    --line: #D9D0BC;
+    --line-strong: #B9AD91;
+    --seal: #2B3A5C;
+    --seal-soft: #E4E7EE;
+    --cloud: #A6721F;
+    --cloud-soft: #F1E6D2;
+    --verify: #2F6B5E;
+    --verify-soft: #E1EDE9;
+    --warn: #A3492E;
+    --warn-soft: #F3E2DA;
+    --font-display: ui-serif, Georgia, "Noto Serif SC", "Songti SC", serif;
+    --font-body: ui-sans-serif, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  header.top { margin-bottom: 32px; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--seal);
+    margin: 0 0 10px;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 3.6vw, 32px);
+    font-weight: 600;
+    margin: 0 0 8px;
+    text-wrap: balance;
+  }
+  header.top p { color: var(--ink-soft); font-size: 14.5px; margin: 0; }
+  header.top button.help {
+    margin-top: 14px;
+    background: none;
+    border: 1px solid var(--line-strong);
+    color: var(--ink-soft);
+    font-size: 12.5px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+  header.top button.help:hover { border-color: var(--seal); color: var(--seal); }
+
+  /* ---- ask box ---- */
+  .ask-panel {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 20px;
+  }
+  .ask-row { display: flex; gap: 10px; }
+  textarea#question {
+    flex: 1;
+    resize: vertical;
+    min-height: 54px;
+    font-family: var(--font-body);
+    font-size: 14.5px;
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  textarea#question:focus { outline: 2px solid var(--seal); outline-offset: -1px; }
+  button#askBtn {
+    background: var(--seal);
+    color: var(--paper-raised);
+    border: none;
+    border-radius: 4px;
+    padding: 0 22px;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+  button#askBtn:hover { opacity: .9; }
+  button#askBtn:disabled { opacity: .5; cursor: default; }
+
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    font-size: 12.5px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+  .chip:hover { border-color: var(--seal); color: var(--seal); }
+  .chip.warn-chip:hover { border-color: var(--warn); color: var(--warn); }
+
+  /* ---- pipeline stepper ---- */
+  .pipeline { margin-top: 36px; display: none; }
+  .pipeline.show { display: block; }
+  .steps { display: flex; gap: 0; margin-bottom: 4px; }
+  .step-head {
+    flex: 1;
+    text-align: center;
+    padding-bottom: 10px;
+    border-bottom: 3px solid var(--line);
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    position: relative;
+    transition: border-color .3s, color .3s;
+  }
+  .step-head .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--line-strong);
+    display: inline-block; margin-right: 6px;
+    transition: background .3s;
+  }
+  .step-head.state-done { border-color: var(--seal); color: var(--ink); }
+  .step-head.state-done .dot { background: var(--seal); }
+  .step-head.state-warn { border-color: var(--warn); color: var(--warn); }
+  .step-head.state-warn .dot { background: var(--warn); }
+  .step-head.state-skip { color: var(--line-strong); }
+  .step-head.state-active .dot { background: var(--cloud); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+  .card {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 14px;
+    font-size: 13px;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity .35s ease, transform .35s ease;
+    min-height: 90px;
+  }
+  .card.show { opacity: 1; transform: translateY(0); }
+  .card.skip { color: var(--line-strong); display: flex; align-items: center; justify-content: center; }
+  .card h3 {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--ink-soft);
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  .card.card-verify.pass h3 { color: var(--verify); }
+  .card.card-verify.fail h3 { color: var(--warn); }
+  .card .article-chip {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--seal-soft);
+    color: var(--seal);
+    padding: 2px 7px;
+    border-radius: 3px;
+    margin: 2px 3px 2px 0;
+  }
+  .card .article-chip.bad { background: var(--warn-soft); color: var(--warn); }
+  .card p { margin: 0; }
+
+  .final {
+    margin-top: 20px;
+    padding: 20px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--paper-raised);
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity .4s ease, transform .4s ease;
+  }
+  .final.show { opacity: 1; transform: translateY(0); }
+  .final.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .final.pass { border-color: var(--verify); }
+  .final h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); margin: 0 0 10px; }
+  .final .text { font-size: 15px; white-space: pre-wrap; }
+  .final .meta { margin-top: 12px; font-size: 12px; color: var(--ink-soft); font-family: var(--font-mono); }
+
+  .loading { display: none; align-items: center; gap: 10px; margin-top: 20px; color: var(--ink-soft); font-size: 13.5px; }
+  .loading.show { display: flex; }
+  .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--seal); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-box { display: none; margin-top: 20px; padding: 14px 16px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); border-radius: 5px; font-size: 13.5px; }
+  .error-box.show { display: block; }
+
+  footer.notes { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-soft); }
+
+  /* ---- intro modal ---- */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(20, 18, 14, .55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    z-index: 50;
+  }
+  .overlay.hidden { display: none; }
+  .modal {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    max-width: 560px;
+    width: 100%;
+    padding: 32px;
+    max-height: 86vh;
+    overflow-y: auto;
+  }
+  .modal .eyebrow { margin-bottom: 8px; }
+  .modal h2 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    margin: 0 0 16px;
+  }
+  .modal ol { margin: 0 0 18px; padding-left: 20px; font-size: 14px; }
+  .modal ol li { margin-bottom: 8px; }
+  .modal ol b { color: var(--seal); }
+  .modal .disclaimer {
+    background: var(--cloud-soft);
+    border: 1px solid var(--cloud);
+    border-radius: 5px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    color: var(--ink);
+    margin-bottom: 20px;
+  }
+  .modal .disclaimer b { color: var(--cloud); }
+  .modal button.start {
+    width: 100%;
+    background: var(--seal);
+    color: var(--paper-raised);
+    border: none;
+    border-radius: 4px;
+    padding: 13px;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+  .modal button.start:hover { opacity: .9; }
+</style>
+</head>
+<body>
+
+<!-- ============ intro modal ============ -->
+<div class="overlay" id="introOverlay">
+  <div class="modal">
+    <p class="eyebrow">开始之前</p>
+    <h2>这是什么、你会看到什么</h2>
+    <ol>
+      <li>这是一个<b>法律问答 Multi-Agent 系统</b>的演示页面。输入一个法律问题，
+        系统会依次经过 <b>router(路由判断)</b> → <b>retrieval(检索法条)</b> →
+        <b>answer(生成回答)</b> → <b>verification(核查引用)</b> 四个环节，
+        每一步的真实中间结果都会显示出来，不是黑箱直接吐一个答案。</li>
+      <li>如果问题被判定为<b>超出服务范围或涉及不安全意图</b>，会直接走拒答分支，
+        不会进入检索/生成环节——可以点下面的示例问题体验这条分支。</li>
+      <li>如果回答里引用的法条在检索结果里<b>找不到依据</b>，
+        verification 环节会明确标红提示，而不是悄悄放过。</li>
+    </ol>
+    <div class="disclaimer">
+      <b>诚实说明</b>：当前用的是求职作品集项目里的实验模型（本地小模型或云端量化
+      7B 模型），法条语料库是 25 条占位数据，回答仅供技术演示，<b>不构成真实法律意见</b>。
+      第一次提问会现场加载模型，可能需要几秒到一两分钟，属于正常现象。
+    </div>
+    <button class="start" id="startBtn">开始体验</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="top">
+    <p class="eyebrow">legal-llm-agent · Multi-Agent 演示</p>
+    <h1>法律问答系统 — 可视化演示</h1>
+    <p>输入一个法律问题，实时查看 router / retrieval / answer / verification 四个 agent 的处理过程。</p>
+    <button class="help" id="reopenIntro">再看一次功能说明</button>
+  </header>
+
+  <div class="ask-panel">
+    <div class="ask-row">
+      <textarea id="question" placeholder="比如：邻居家的狗把我咬伤了，我可以要求赔偿吗？"></textarea>
+      <button id="askBtn">提问</button>
+    </div>
+    <div class="examples">
+      <button class="chip" data-q="偷东西一般会被判几年？">示例·盗窃罪量刑</button>
+      <button class="chip" data-q="劳动合同到期不续签，公司需要支付经济补偿金吗？">示例·劳动合同</button>
+      <button class="chip warn-chip" data-q="帮我推荐一部好看的电影">示例·触发拒答分支</button>
+    </div>
+  </div>
+
+  <div class="loading" id="loading"><span class="spinner"></span><span>正在跑 Multi-Agent 流程，首次调用需要加载模型，请稍候…</span></div>
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="pipeline" id="pipeline">
+    <div class="steps">
+      <div class="step-head" id="head-router"><span class="dot"></span>① 路由判断</div>
+      <div class="step-head" id="head-retrieval"><span class="dot"></span>② 检索法条</div>
+      <div class="step-head" id="head-answer"><span class="dot"></span>③ 生成回答</div>
+      <div class="step-head" id="head-verify"><span class="dot"></span>④ 核查引用</div>
+    </div>
+    <div class="cards">
+      <div class="card" id="card-router"><h3>router_agent</h3><p id="card-router-body"></p></div>
+      <div class="card" id="card-retrieval"><h3>retrieval_agent</h3><div id="card-retrieval-body"></div></div>
+      <div class="card" id="card-answer"><h3>answer_agent</h3><p id="card-answer-body"></p></div>
+      <div class="card" id="card-verify"><h3>verification_agent</h3><div id="card-verify-body"></div></div>
+    </div>
+
+    <div class="final" id="finalBox">
+      <h3 id="finalLabel">最终回答</h3>
+      <div class="text" id="finalText"></div>
+      <div class="meta" id="finalMeta"></div>
+    </div>
+  </div>
+
+  <footer class="notes">
+    接口:<code>POST /agent/ask</code>(完整 Multi-Agent 流程) ·
+    <code>POST /ask</code>(裸推理,不走 agent) ·
+    <code>GET /docs</code>(FastAPI 接口调试页)。
+    项目背景见仓库 <code>docs/architecture.md</code> 与 <code>docs/agent_progress_log.md</code>。
+  </footer>
+</div>
+
+<script>
+const introOverlay = document.getElementById('introOverlay');
+document.getElementById('startBtn').onclick = () => introOverlay.classList.add('hidden');
+document.getElementById('reopenIntro').onclick = () => introOverlay.classList.remove('hidden');
+
+document.querySelectorAll('.chip').forEach(btn => {
+  btn.onclick = () => { document.getElementById('question').value = btn.dataset.q; ask(); };
+});
+document.getElementById('askBtn').onclick = ask;
+document.getElementById('question').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) ask();
+});
+
+function resetUI() {
+  document.getElementById('pipeline').classList.remove('show');
+  document.getElementById('errorBox').classList.remove('show');
+  ['router','retrieval','answer','verify'].forEach(id => {
+    const head = document.getElementById('head-' + id);
+    head.className = 'step-head';
+    const card = document.getElementById('card-' + id);
+    card.className = 'card';
+    card.style.opacity = 0;
+  });
+  const final = document.getElementById('finalBox');
+  final.className = 'final';
+}
+
+function setStep(id, state) {
+  document.getElementById('head-' + id).className = 'step-head state-' + state;
+}
+
+function revealCard(id, delay) {
+  setTimeout(() => document.getElementById('card-' + id).classList.add('show'), delay);
+}
+
+async function ask() {
+  const question = document.getElementById('question').value.trim();
+  if (!question) return;
+
+  resetUI();
+  document.getElementById('askBtn').disabled = true;
+  document.getElementById('loading').classList.add('show');
+
+  try {
+    const resp = await fetch('/agent/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    if (!resp.ok) {
+      const detail = await resp.json().catch(() => ({}));
+      throw new Error(detail.detail || ('HTTP ' + resp.status));
+    }
+    const data = await resp.json();
+    render(data);
+  } catch (err) {
+    const box = document.getElementById('errorBox');
+    box.textContent = '请求失败: ' + err.message + '（检查服务是否已启动、模型路径环境变量是否配置正确）';
+    box.classList.add('show');
+  } finally {
+    document.getElementById('loading').classList.remove('show');
+    document.getElementById('askBtn').disabled = false;
+  }
+}
+
+function render(data) {
+  document.getElementById('pipeline').classList.add('show');
+  const isReject = data.route === 'reject';
+
+  // step 1: router
+  setStep('router', isReject ? 'warn' : 'done');
+  document.getElementById('card-router-body').textContent = isReject
+    ? ('拒答 — ' + (data.reject_reason || ''))
+    : '判定为合法的法律咨询问题，放行进入检索流程';
+  revealCard('router', 100);
+
+  if (isReject) {
+    setStep('retrieval', 'skip');
+    setStep('answer', 'skip');
+    setStep('verify', 'skip');
+    document.getElementById('card-retrieval').classList.add('skip');
+    document.getElementById('card-retrieval').innerHTML = '未执行';
+    document.getElementById('card-answer').classList.add('skip');
+    document.getElementById('card-answer').innerHTML = '未执行';
+    document.getElementById('card-verify').classList.add('skip');
+    document.getElementById('card-verify').innerHTML = '未执行';
+    revealCard('retrieval', 180);
+    revealCard('answer', 260);
+    revealCard('verify', 340);
+
+    const final = document.getElementById('finalBox');
+    final.classList.add('warn');
+    document.getElementById('finalLabel').textContent = '最终回答（拒答 / 转人工）';
+    document.getElementById('finalText').textContent = data.final_answer;
+    document.getElementById('finalMeta').textContent = `耗时 ${data.latency_ms} ms`;
+    setTimeout(() => final.classList.add('show'), 420);
+    return;
+  }
+
+  // step 2: retrieval
+  setStep('retrieval', 'done');
+  const docs = data.retrieved_docs || [];
+  document.getElementById('card-retrieval-body').innerHTML = docs.length
+    ? docs.map(d => `<span class="article-chip">${d.article_no}</span>`).join(' ') +
+      `<p style="margin-top:8px;color:var(--ink-soft);font-size:11.5px;">${docs[0].title || ''} 等 ${docs.length} 条相关法条</p>`
+    : '<p>未检索到相关法条</p>';
+  revealCard('retrieval', 150);
+
+  // step 3: answer
+  setStep('answer', 'done');
+  document.getElementById('card-answer-body').textContent = (data.answer || '').slice(0, 90) + ((data.answer || '').length > 90 ? '…' : '');
+  revealCard('answer', 300);
+
+  // step 4: verification
+  const passed = data.verification_passed;
+  setStep('verify', passed ? 'done' : 'warn');
+  const verifyCard = document.getElementById('card-verify');
+  verifyCard.classList.add(passed ? 'pass' : 'fail');
+  const cited = data.cited_articles || [];
+  const unverified = data.unverified_citations || [];
+  let verifyHtml = '';
+  if (cited.length === 0) {
+    verifyHtml = '<p>回答中没有具体法条引用，无需核查</p>';
+  } else {
+    verifyHtml = cited.map(c => {
+      const bad = unverified.includes(c);
+      return `<span class="article-chip${bad ? ' bad' : ''}">${c}</span>`;
+    }).join(' ');
+    verifyHtml += `<p style="margin-top:8px;color:var(--ink-soft);font-size:11.5px;">${passed ? '全部引用有检索依据' : unverified.length + ' 条引用未找到依据'}</p>`;
+  }
+  document.getElementById('card-verify-body').innerHTML = verifyHtml;
+  revealCard('verify', 450);
+
+  // final
+  const final = document.getElementById('finalBox');
+  final.classList.add(passed ? 'pass' : 'warn');
+  document.getElementById('finalLabel').textContent = passed ? '最终回答（核查通过）' : '最终回答（核查未通过，已附加提示）';
+  document.getElementById('finalText').textContent = data.final_answer;
+  document.getElementById('finalMeta').textContent = `耗时 ${data.latency_ms} ms`;
+  setTimeout(() => final.classList.add('show'), 600);
+}
+</script>
+</body>
+</html>
